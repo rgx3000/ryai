@@ -78,6 +78,26 @@ KEY_NAME_TO_VK = {
     'X2': 0x06,
 }
 
+KEY_VK_TO_NAME = {v: k for k, v in KEY_NAME_TO_VK.items()}
+
+def _format_key_list(values):
+    out = []
+    for v in values:
+        try:
+            v = int(v)
+        except Exception:
+            continue
+        if v in KEY_VK_TO_NAME:
+            out.append(KEY_VK_TO_NAME[v])
+        elif 65 <= v <= 90:
+            out.append(chr(v))
+        else:
+            out.append(hex(v))
+    return ",".join(out)
+
+def _format_int_list(values):
+    return ",".join(str(int(v)) for v in values)
+
 def _parse_key_list(value):
     if isinstance(value, list):
         return [int(v) for v in value]
@@ -88,6 +108,8 @@ def _parse_key_list(value):
     for it in items:
         if it in KEY_NAME_TO_VK:
             out.append(KEY_NAME_TO_VK[it])
+        elif len(it) == 1 and 'A' <= it <= 'Z':
+            out.append(ord(it))
         else:
             try:
                 out.append(int(it, 0))
@@ -230,7 +252,30 @@ class RyzenTracker:
 
         root = tk.Tk()
         root.title('Ryzen Config')
-        root.resizable(False, False)
+        root.resizable(True, True)
+        root.geometry('520x700')
+
+        # スクロール可能なフレームを作成
+        container = tk.Frame(root)
+        container.pack(fill='both', expand=True)
+
+        canvas = tk.Canvas(container, borderwidth=0)
+        scrollbar = tk.Scrollbar(container, orient='vertical', command=canvas.yview)
+        scrollable_frame = tk.Frame(canvas)
+
+        scrollable_frame.bind('<Configure>', lambda e: canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.create_window((0, 0), window=scrollable_frame, anchor='nw')
+        canvas.configure(yscrollcommand=scrollbar.set)
+
+        canvas.pack(side='left', fill='both', expand=True)
+        scrollbar.pack(side='right', fill='y')
+
+        # マウスホイールでスクロール
+        def _on_mousewheel(event):
+            canvas.yview_scroll(int(-1*(event.delta/120)), 'units')
+        canvas.bind_all('<MouseWheel>', _on_mousewheel)
+
+        parent = scrollable_frame  # 以降のウィジェットはparentに配置
 
         desc_map = {
             "MODEL_INPUT_SIZE": "推論入力サイズ(px)。大きいほど精度↑/速度↓。engine再生成が必要。",
@@ -257,7 +302,7 @@ class RyzenTracker:
         }
 
         desc_var = tk.StringVar(value="項目をクリックすると説明が表示されます。")
-        desc_label = tk.Label(root, textvariable=desc_var, justify="left", wraplength=420)
+        desc_label = tk.Label(parent, textvariable=desc_var, justify="left", wraplength=420)
 
         row = 0
         fields = [
@@ -292,10 +337,14 @@ class RyzenTracker:
         vars_map = {}
         for key in fields:
             val = getattr(Config, key)
-            tk.Label(root, text=key).grid(row=row, column=0, sticky='w', padx=6, pady=3)
+            if key == "AIM_KEYS" and isinstance(val, list):
+                val = _format_key_list(val)
+            if key == "TARGET_CLASSES" and isinstance(val, list):
+                val = _format_int_list(val)
+            tk.Label(parent, text=key).grid(row=row, column=0, sticky='w', padx=6, pady=3)
             if isinstance(val, bool):
                 v = tk.BooleanVar(value=val)
-                cb = tk.Checkbutton(root, variable=v)
+                cb = tk.Checkbutton(parent, variable=v)
                 cb.grid(row=row, column=1, sticky='w', padx=6, pady=3, columnspan=2)
                 cb.bind("<FocusIn>", lambda e, k=key: desc_var.set(desc_map.get(k, "")))
                 cb.bind("<Button-1>", lambda e, k=key: desc_var.set(desc_map.get(k, "")))
@@ -315,10 +364,10 @@ class RyzenTracker:
                     v = tk.IntVar(value=int(val))
                 else:
                     v = tk.DoubleVar(value=float(val))
-                scale = tk.Scale(root, from_=vmin, to=vmax, orient="horizontal", resolution=step, variable=v, length=240)
+                scale = tk.Scale(parent, from_=vmin, to=vmax, orient="horizontal", resolution=step, variable=v, length=240)
                 scale.grid(row=row, column=1, padx=6, pady=3, sticky='w')
                 ent_var = tk.StringVar(value=str(val))
-                ent = tk.Entry(root, textvariable=ent_var, width=10)
+                ent = tk.Entry(parent, textvariable=ent_var, width=10)
                 ent.grid(row=row, column=2, padx=6, pady=3, sticky='w')
                 def _sync_entry(var=ent_var, var2=v):
                     var.set(str(var2.get()))
@@ -348,7 +397,7 @@ class RyzenTracker:
                 vars_map[key] = ent_var
             else:
                 v = tk.StringVar(value=str(val))
-                ent = tk.Entry(root, textvariable=v, width=32)
+                ent = tk.Entry(parent, textvariable=v, width=32)
                 ent.grid(row=row, column=1, padx=6, pady=3, columnspan=2, sticky='w')
                 ent.bind("<FocusIn>", lambda e, k=key: desc_var.set(desc_map.get(k, "")))
                 vars_map[key] = v
@@ -357,7 +406,7 @@ class RyzenTracker:
         desc_label.grid(row=row, column=0, columnspan=3, padx=6, pady=6, sticky='w')
         row += 1
 
-        tk.Label(root, text='Note: If MODEL_INPUT_SIZE changes, rebuild engine.').grid(row=row, column=0, columnspan=3, padx=6, pady=6, sticky='w')
+        tk.Label(parent, text='Note: If MODEL_INPUT_SIZE changes, rebuild engine.').grid(row=row, column=0, columnspan=3, padx=6, pady=6, sticky='w')
         row += 1
 
         def on_save():
@@ -382,7 +431,7 @@ class RyzenTracker:
         def on_cancel():
             root.destroy()
 
-        btn_frame = tk.Frame(root)
+        btn_frame = tk.Frame(parent)
         btn_frame.grid(row=row, column=0, columnspan=2, pady=6)
         tk.Button(btn_frame, text='Save & Apply', command=on_save, width=14).pack(side='left', padx=4)
         tk.Button(btn_frame, text='Cancel', command=on_cancel, width=10).pack(side='left', padx=4)
