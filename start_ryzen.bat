@@ -1,4 +1,12 @@
 @echo off
+:: 管理者権限チェック＆自動昇格
+net session >nul 2>&1
+if %ERRORLEVEL% NEQ 0 (
+    echo [INFO] Requesting administrator privileges...
+    powershell -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+    exit /b
+)
+
 chcp 65001 > nul
 setlocal
 cd /d "E:\ai_3.72_dev_CUDA\RYZEN-v2-AI-Aimbot-"

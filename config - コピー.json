@@ -1,0 +1,21 @@
+{
+  "MODEL_PATH": "best.pt",
+  "ONNX_PATH": "best.onnx",
+  "ENGINE_PATH": "best.engine",
+  "MODEL_INPUT_SIZE": 640,
+  "DEVICE": 0,
+  "FOV_SIZE": 640,
+  "PID_KP": 0.35,
+  "PID_KI": 0.0,
+  "PID_KD": 0.2,
+  "DEADZONE_RADIUS": 0.0,
+  "MAX_MOVE_SPEED": 60,
+  "TARGET_LEAD_TIME": 0.05,
+  "CONFIDENCE_THRESHOLD": 0.6,
+  "TARGET_CLASS": 0,
+  "MOUSE_PRIORITY_RADIUS": 130.0,
+  "MOUSE_PRIORITY_WEIGHT": 2.0,
+  "BOX_RANDOMNESS": 0.0,
+  "SHOW_WINDOW": false,
+  "WINDOW_NAME": "Ryzen Tracker v5 - With Speed Prediction"
+}

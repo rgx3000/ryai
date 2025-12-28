@@ -3,6 +3,7 @@ import json
 import time
 import math
 import random
+from datetime import datetime
 from dataclasses import dataclass, field
 from typing import Optional, Tuple
 
@@ -222,13 +223,19 @@ class RyzenTracker:
 
         self.target = None
         self.prev_time = time.perf_counter()
-        
+
         self.prev_target_center: Optional[Tuple[float, float]] = None
         self.target_velocity: Tuple[float, float] = (0.0, 0.0)
-        
+
         self.scale_factor = Config.FOV_SIZE / Config.MODEL_INPUT_SIZE
         self.show_window = Config.SHOW_WINDOW
         self.config_gui_open = False
+
+        # Screenshot settings
+        self.last_screenshot_time = 0
+        self.screenshot_dir = "screenshots"
+        if not os.path.exists(self.screenshot_dir):
+            os.makedirs(self.screenshot_dir)
         
     def refresh_from_config(self):
         w = win32api.GetSystemMetrics(0)
@@ -505,7 +512,7 @@ class RyzenTracker:
 
     def run(self):
         print("HOLD RIGHT MOUSE BUTTON 竊・AIMBOT ACTIVE")
-        print("THIS WORKS IN VALORANT, CS2, APEX, WARZONE, ETC.")
+        print("ETC.")
         
         if self.show_window:
             cv2.namedWindow(Config.WINDOW_NAME, cv2.WINDOW_NORMAL)
@@ -553,13 +560,15 @@ class RyzenTracker:
                 self.prev_target_center = None
                 self.target_velocity = (0.0, 0.0)
 
-            if any(win32api.GetAsyncKeyState(k) & 0x8000 for k in Config.AIM_KEYS) and self.target is not None:
+            aim_key_pressed = any(win32api.GetAsyncKeyState(k) & 0x8000 for k in Config.AIM_KEYS)
+
+            if aim_key_pressed and self.target is not None:
                 tx, ty, x1, y1, x2, y2 = self.target
 
                 vx, vy = self.target_velocity
-                pred_tx = tx + vx * Config.TARGET_LEAD_TIME 
+                pred_tx = tx + vx * Config.TARGET_LEAD_TIME
                 pred_ty = ty + vy * Config.TARGET_LEAD_TIME
-                
+
                 rand_x = random.uniform(-Config.BOX_RANDOMNESS, Config.BOX_RANDOMNESS) * (x2 - x1)
                 rand_y = random.uniform(-Config.BOX_RANDOMNESS, Config.BOX_RANDOMNESS) * (y2 - y1)
                 aim_x = pred_tx + rand_x
@@ -570,20 +579,29 @@ class RyzenTracker:
 
                 dist = math.hypot(dx, dy)
                 if dist > Config.DEADZONE_RADIUS:
-                    
-                    move_x = dx * Config.PID_KP 
-                    move_y = dy * Config.PID_KP 
+
+                    move_x = dx * Config.PID_KP
+                    move_y = dy * Config.PID_KP
 
                     speed = Config.MAX_MOVE_SPEED
-                    if dist < 100: 
-                         speed *= (dist / 100) 
+                    if dist < 100:
+                         speed *= (dist / 100)
 
                     move_x = np.clip(move_x, -speed, speed)
                     move_y = np.clip(move_y, -speed, speed)
 
                     mx_move, my_move = self.acc.add(move_x, move_y)
                     if mx_move or my_move:
-                        win32api.mouse_event(win32con.MOUSEEVENTF_MOVE, mx_move, my_move) 
+                        win32api.mouse_event(win32con.MOUSEEVENTF_MOVE, mx_move, my_move)
+
+            # Screenshot capture when aim key is pressed (every 0.5 seconds)
+            if aim_key_pressed:
+                current_time = time.perf_counter()
+                if current_time - self.last_screenshot_time >= 0.5:
+                    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")[:-3]
+                    screenshot_path = os.path.join(self.screenshot_dir, f"{timestamp}.png")
+                    cv2.imwrite(screenshot_path, frame)
+                    self.last_screenshot_time = current_time 
 
             # Open config GUI with F2 key
             if win32api.GetAsyncKeyState(0x71) & 1:
